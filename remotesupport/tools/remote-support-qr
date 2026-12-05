@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# remote-support-qr: turn a Tailscale auth key into a QR code for Settings >
+# Network & internet > Remote support > Scan auth key QR code.
+#
+# The key is read from a hidden prompt (or stdin), never from the command line,
+# so it stays out of the shell history and the process list.
+#
+#   remote-support-qr                      # prompt; writes ./remote-support-key.png
+#   remote-support-qr -o ~/key.png         # prompt; writes there
+#   remote-support-qr -t                   # prompt; also shows the code in the terminal
+#   pass show tailscale/kiosk | remote-support-qr -o key.png   # key from stdin
+#
+# The PNG holds the key in plain form: treat it like the key itself.
+
+set -euo pipefail
+
+out=remote-support-key.png
+show_terminal=0
+
+usage() {
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+
+while getopts "o:th" opt; do
+    case $opt in
+        o) out=$OPTARG ;;
+        t) show_terminal=1 ;;
+        h) usage 0 ;;
+        *) usage 2 ;;
+    esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 0 ] || { echo "error: pass the key on the prompt or stdin, not as an argument" >&2; exit 2; }
+
+if ! command -v qrencode >/dev/null; then
+    echo "error: qrencode is not installed (Ubuntu/Debian: sudo apt install qrencode)" >&2
+    exit 1
+fi
+
+if [ -t 0 ]; then
+    read -r -s -p "Tailscale auth key (tskey-auth-...): " key
+    echo >&2
+else
+    read -r key || true
+fi
+key=$(printf '%s' "$key" | tr -d '[:space:]')
+
+case $key in
+    tskey-*) ;;
+    "") echo "error: no key given" >&2; exit 1 ;;
+    *) echo "error: that is not a Tailscale auth key (it must start with tskey-)" >&2; exit 1 ;;
+esac
+
+# Level M error correction and large modules: easy to read from a phone screen laid on a
+# document scanner or held to a camera.
+umask 077
+printf '%s' "$key" | qrencode -l M -s 10 -m 4 -o "$out"
+echo "Wrote $out (mode 600). Send it only to the people who set up remote support." >&2
+
+if [ "$show_terminal" -eq 1 ]; then
+    printf '%s' "$key" | qrencode -l M -t ansiutf8
+fi

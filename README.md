@@ -6,6 +6,7 @@ Board-neutral vendor HALs shared by our Android 15 ports (Radxa ROCK 5, Raspberr
 | Path | What |
 |---|---|
 | `lights/ddc` | Lights HAL for HDMI/DisplayPort monitors: the backlight level goes to the monitor over DDC/CI |
+| `remotesupport/tools` | Support-desk tools for remote support (on-demand tailnet + adb, #1/#2) |
 
 ## lights/ddc
 
@@ -49,6 +50,29 @@ instead (see its device tree).
 
 Check from a shell: `i2ctransfer -y <bus> w5@0x37 0x51 0x82 0x01 0x10 0xac`, then
 `i2ctransfer -y <bus> r11@0x37`; bytes 7-8 of the reply are the maximum, 9-10 the current level.
+
+## remotesupport
+
+Remote support puts a device on a Tailscale tailnet on demand, so its network adb can be reached from a
+support machine (Settings > Network & internet > Remote support; #1, #2). The device side is being moved
+here from the Pi 5 port's quick version.
+
+### Auth key as a QR code
+
+Typing a 60-character auth key on a kiosk is impractical. Settings can scan it instead: **Scan auth key
+QR code** uses the first back-facing camera, which on a kiosk is the document scanner. Lay the phone
+showing the code face down on the scanner glass.
+
+To make the code (needs `qrencode`: `sudo apt install qrencode`):
+
+```
+remotesupport/tools/remote-support-qr                 # asks for the key, writes ./remote-support-key.png
+remotesupport/tools/remote-support-qr -o key.png -t   # other file name, also show it in the terminal
+```
+
+The key is read from a hidden prompt or stdin, never from the command line. The PNG holds the key in plain
+form: share it only with the people setting up remote support. Use a tagged key (e.g. `tag:<product>`),
+pre-approved and ephemeral, so devices join locked down and leave when remote support is turned off.
 
 ## License
 
