@@ -1,0 +1,36 @@
+// Remote support: on demand, the device joins a Tailscale tailnet so its network adb can be reached
+// from a support machine (#1, #2). Settings > Network & internet > Remote support stores the auth key
+// and sets persist.sys.remote_support; init then runs tailscaled (remotesupport.rc).
+//
+// Products opt in with remotesupport.mk; nothing here is installed otherwise.
+
+package {
+    default_applicable_licenses: ["hardware_radicales_license"],
+}
+
+license {
+    name: "hardware_radicales_remotesupport_tailscale_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-BSD-3-Clause"],
+    license_text: ["prebuilt/LICENSE"],
+}
+
+// Tailscale's static arm64 build, stripped (see prebuilt/README.md and tools/update-tailscaled).
+cc_prebuilt_binary {
+    name: "tailscaled",
+    licenses: ["hardware_radicales_remotesupport_tailscale_license"],
+    system_ext_specific: true,
+    enabled: false,
+    arch: {
+        arm64: {
+            enabled: true,
+            srcs: ["prebuilt/arm64/tailscaled"],
+        },
+    },
+    // A static Go binary: no Android ELF dependencies to check, and stripping is done offline.
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+    init_rc: ["remotesupport.rc"],
+}

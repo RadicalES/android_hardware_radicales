@@ -1,0 +1,30 @@
+# Remote support (#1, #2): tailscaled in userspace networking mode.
+type remotesupport, domain, coredomain;
+type remotesupport_exec, exec_type, system_file_type, file_type;
+type remotesupport_data_file, file_type, data_file_type, core_data_file_type;
+
+init_daemon_domain(remotesupport)
+net_domain(remotesupport)
+
+# /data/misc/remotesupport: config (written by Settings), control socket, Tailscale's files.
+allow remotesupport system_data_file:dir search;
+allow remotesupport remotesupport_data_file:dir create_dir_perms;
+allow remotesupport remotesupport_data_file:file create_file_perms;
+allow remotesupport remotesupport_data_file:sock_file create_file_perms;
+allow remotesupport self:unix_stream_socket create_stream_socket_perms;
+
+# Network change monitor and routing tables.
+allow remotesupport self:netlink_route_socket { create_socket_perms_no_ioctl nlmsg_read };
+r_dir_file(remotesupport, proc_net_type)
+
+# Settings: write the config, read status from tailscaled's LocalAPI.
+allow system_app remotesupport_data_file:dir rw_dir_perms;
+allow system_app remotesupport_data_file:file create_file_perms;
+allow system_app remotesupport_data_file:sock_file write;
+allow system_app remotesupport:unix_stream_socket connectto;
+
+# Optional host details tailscaled reports to Tailscale (CPU quota, CPU stats, board model). It runs
+# fine without them, so the reads are not granted, only kept out of the log.
+dontaudit remotesupport cgroup:file { read open getattr };
+dontaudit remotesupport proc_stat:file { read open getattr };
+dontaudit remotesupport sysfs:file { read open getattr };

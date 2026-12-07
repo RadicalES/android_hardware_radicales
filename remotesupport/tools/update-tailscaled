@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# update-tailscaled: replace prebuilt/arm64/tailscaled with Tailscale's static arm64 build of the
+# given version. Downloads the tarball, checks it against Tailscale's published SHA-256, extracts
+# tailscaled and strips it (debug info is ~13 MB of the ~41 MB binary).
+#
+#   tools/update-tailscaled 1.106.4
+#
+# Needs curl, tar, sha256sum and llvm-strip (an AOSP tree has it under prebuilts/clang/host/...;
+# set LLVM_STRIP to its path if it is not on PATH).
+
+set -euo pipefail
+
+ver=${1:?usage: update-tailscaled <version>}
+here=$(cd "$(dirname "$0")/.." && pwd)
+strip=${LLVM_STRIP:-llvm-strip}
+command -v "$strip" >/dev/null || { echo "error: $strip not found; set LLVM_STRIP" >&2; exit 1; }
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/tailscaled.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+url=https://pkgs.tailscale.com/stable/tailscale_${ver}_arm64.tgz
+echo ">> $url"
+curl -fsSL -o "$work/ts.tgz" "$url"
+want=$(curl -fsSL "$url.sha256" | awk '{print $1}')
+got=$(sha256sum "$work/ts.tgz" | awk '{print $1}')
+[ "$want" = "$got" ] || { echo "error: SHA-256 mismatch ($got, expected $want)" >&2; exit 1; }
+
+tar -xzf "$work/ts.tgz" -C "$work" "tailscale_${ver}_arm64/tailscaled"
+"$strip" -o "$here/prebuilt/arm64/tailscaled" "$work/tailscale_${ver}_arm64/tailscaled"
+chmod 755 "$here/prebuilt/arm64/tailscaled"
+
+echo "tarball  $got"
+echo "stripped $(sha256sum "$here/prebuilt/arm64/tailscaled" | awk '{print $1}')"
+echo "Now update prebuilt/README.md (version and both checksums) and prebuilt/LICENSE if it changed."

@@ -6,7 +6,7 @@ Board-neutral vendor HALs shared by our Android 15 ports (Radxa ROCK 5, Raspberr
 | Path | What |
 |---|---|
 | `lights/ddc` | Lights HAL for HDMI/DisplayPort monitors: the backlight level goes to the monitor over DDC/CI |
-| `remotesupport/tools` | Support-desk tools for remote support (on-demand tailnet + adb, #1/#2) |
+| `remotesupport` | Remote support: on-demand Tailscale tailnet + network adb, opted in per product (#1, #2) |
 
 ## lights/ddc
 
@@ -54,8 +54,43 @@ Check from a shell: `i2ctransfer -y <bus> w5@0x37 0x51 0x82 0x01 0x10 0xac`, the
 ## remotesupport
 
 Remote support puts a device on a Tailscale tailnet on demand, so its network adb can be reached from a
-support machine (Settings > Network & internet > Remote support; #1, #2). The device side is being moved
-here from the Pi 5 port's quick version.
+support machine (Settings > Network & internet > Remote support; #1, #2).
+
+| Path | What |
+|---|---|
+| `remotesupport.mk` | What a product inherits to ship remote support |
+| `prebuilt/` | `tailscaled`, Tailscale's static arm64 build, stripped ([README](remotesupport/prebuilt/README.md), BSD-3-Clause) |
+| `remotesupport.rc` | Runs `tailscaled` while `persist.sys.remote_support` is 1 |
+| `sepolicy/` | system_ext policy: the `remotesupport` domain, and Settings' access to its config and socket |
+| `tools/` | `remote-support-qr` (auth key → QR code), `update-tailscaled` (new prebuilt) |
+
+### How it works
+
+- **Settings** (our Settings fork, `network/remotesupport`): the user enters the auth key (typed or
+  scanned) and turns remote support on. Settings writes `/data/misc/remotesupport/config.json` (key + the
+  device name as host name, mode 600), turns on adb, and sets `persist.sys.remote_support=1`.
+- **init** starts `tailscaled`:
+  - userspace networking, so no tun device and no routes on the device;
+  - state in memory, so the device is an ephemeral node and leaves the tailnet when turned off.
+
+  A connection to its tailnet address goes to the same port on loopback, so `adb connect <name>:5555`
+  works from the tailnet.
+- **Status:** Settings reads it from `tailscaled`'s LocalAPI socket.
+- **Off:** turning it off stops `tailscaled`. adb stays as the user left it.
+- **Who can connect:** the tailnet's access policy decides who reaches the device, and adb still needs
+  a key the device trusts.
+
+### Adding it to a product
+
+```make
+$(call inherit-product, hardware/radicales/remotesupport/remotesupport.mk)
+```
+
+- **Board:** nothing to add. The file contexts match `/system_ext` both as its own partition and as
+  `/system/system_ext`.
+- **Settings:** shows the page only when `/system_ext/bin/tailscaled` exists. A product without this
+  line has no page and no `tailscaled`.
+- **Architecture:** arm64 only (the prebuilt).
 
 ### Auth key as a QR code
 

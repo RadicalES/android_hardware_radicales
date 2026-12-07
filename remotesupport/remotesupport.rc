@@ -1,0 +1,20 @@
+# Remote support (#1, #2). Settings writes the config (auth key + device name) to
+# /data/misc/remotesupport/config.json and sets persist.sys.remote_support.
+# tailscaled runs in userspace networking mode as an ephemeral node (state in memory): no tun device,
+# no routes on the device, and connections to its tailnet address go to the same port on loopback, so
+# network adb answers there.
+
+on post-fs-data
+    mkdir /data/misc/remotesupport 0770 system system
+
+service remotesupport /system_ext/bin/tailscaled --tun=userspace-networking --state=mem: --statedir=/data/misc/remotesupport/state --socket=/data/misc/remotesupport/tailscaled.sock --config=/data/misc/remotesupport/config.json --no-logs-no-support --port=41641
+    user system
+    group system inet
+    setenv HOME /data/misc/remotesupport
+    disabled
+
+on property:sys.boot_completed=1 && property:persist.sys.remote_support=1
+    start remotesupport
+
+on property:persist.sys.remote_support=0
+    stop remotesupport
